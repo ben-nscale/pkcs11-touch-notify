@@ -7,7 +7,9 @@ targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
 yanked = "deny"
 
 [licenses]
-allow = ["Apache-2.0", "MIT", "ISC", "Unicode-3.0"]
+allow = ["Apache-2.0", "MIT", "ISC"]
+# The shim itself is never published (publish = false), so it has no licence to check.
+private = { ignore = true }
 
 [bans]
 multiple-versions = "deny"
