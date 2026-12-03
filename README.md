@@ -19,11 +19,38 @@ ssh-agent ── ssh-pkcs11-helper ── libpkcs11_touch_notify.dylib ── li
   goes straight through. A wrapper starts the notifier, calls the real function (which blocks until
   the key is touched), then kills the notifier.
 - **`notifier/`** (Swift): a small AppKit program that shows a floating, non-activating panel with
-  a pulsing border in the bottom-right corner of every display. It waits 250 ms before showing anything, so signatures that need no touch
-  don't flash a panel, and it exits by itself if its parent dies or after 60 seconds.
+  a pulsing border in the bottom-right corner of every display. It waits 250 ms before showing
+  anything, so signatures that need no touch don't flash a panel, and it exits by itself if its
+  parent dies or after 60 seconds.
 
 Signing never depends on the notifier: if it can't start, the shim logs to stderr (the agent's log)
 and signs anyway.
+
+## What the panel shows
+
+Under the headline, the panel says what is being signed and who asked, for example:
+
+```
+Touch your security key
+Sign commit “fix: typo” in homedir
+Claude Code (homedir) in Ghostty
+```
+
+The notifier works this out itself (`notifier/Sources/TouchContext`), so the shim stays minimal:
+
+- **Who:** its parent is ssh-pkcs11-helper, whose parent is ssh-agent. The agent's other unix-socket
+  peers are its clients, found by matching socket addresses through libproc, as `lsof -U` does.
+  The client's ancestors give the app (Ghostty, VS Code, Claude) and, if there is one, the Claude
+  Code session and its project.
+- **What:** the client's arguments. git signs with `ssh-keygen -Y sign -n git <buffer file>`, and
+  that file holds the commit or tag, so the panel shows its subject. git push and fetch run
+  `ssh … git-receive-pack '<repo>'` or `git-upload-pack`; a plain `ssh` shows the host.
+- **Unexpected requesters:** a client that isn't ssh, ssh-keygen, ssh-add or git turns the panel
+  red with "Unexpected touch request". Look before you touch.
+
+Each request is also logged as one line to the agent's stderr (for the LaunchAgent setup,
+`/tmp/ssh-agent-piv.log`), including the Claude Code session id when there is one. If the requester
+can't be worked out, the panel shows only the headline.
 
 ## Install
 
@@ -54,12 +81,15 @@ Try the panel on its own with `make demo`.
   ssh-agent. The tests check this.
 - The shim catches panics so none crosses into C, and never unloads the real module, since the
   function list it hands out points into it.
+- The notifier reads other processes of the same user: arguments, environment and working
+  directory. The only file it reads is git's signing buffer, and only one whose name starts with
+  `.git_signing_buffer_tmp`.
 
 ## Development
 
 ```bash
 make lint   # rustfmt, clippy -D warnings, swift-format
-make test   # Rust tests against a fake PKCS#11 module
+make test   # Rust tests against a fake PKCS#11 module; Swift tests for TouchContext
 make e2e    # real OpenSSH + SoftHSM2 through the shim (brew install openssh softhsm)
 ```
 
@@ -68,5 +98,7 @@ make e2e    # real OpenSSH + SoftHSM2 through the shim (brew install openssh sof
 ## Limitations
 
 - Only signatures through this module get a panel. FIDO2/WebAuthn touches don't go through PKCS#11.
+- If several clients are connected to the agent at once, the panel can't tell which one is waiting:
+  it describes the first and adds "(+N other)".
 - The notifier inherits any other file descriptors ssh-pkcs11-helper left open without
   close-on-exec, for as long as it runs.

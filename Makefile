@@ -13,6 +13,14 @@ export PKCS11_TOUCH_NOTIFY_NOTIFIER := $(LIBEXECDIR)/$(NOTIFIER)
 CARGO := cargo --quiet
 SHIM_MANIFEST := --manifest-path shim/Cargo.toml
 
+# With only the Command Line Tools (no Xcode), SwiftPM doesn't find the Testing framework itself.
+CLT_FRAMEWORKS := /Library/Developer/CommandLineTools/Library/Developer/Frameworks
+CLT_LIBS       := /Library/Developer/CommandLineTools/Library/Developer/usr/lib
+ifneq (,$(findstring CommandLineTools,$(shell xcode-select -p 2>/dev/null)))
+SWIFT_TEST_FLAGS := -Xswiftc -F -Xswiftc $(CLT_FRAMEWORKS) -Xlinker -F -Xlinker $(CLT_FRAMEWORKS) \
+	-Xlinker -rpath -Xlinker $(CLT_FRAMEWORKS) -Xlinker -rpath -Xlinker $(CLT_LIBS)
+endif
+
 .PHONY: build check lint test e2e demo install uninstall clean
 
 build:
@@ -24,10 +32,11 @@ check: lint test e2e
 lint:
 	$(CARGO) fmt $(SHIM_MANIFEST) --check
 	$(CARGO) clippy $(SHIM_MANIFEST) --all-targets -- -D warnings
-	swift format lint --strict --recursive notifier/Sources notifier/Package.swift
+	swift format lint --strict --recursive notifier/Sources notifier/Tests notifier/Package.swift
 
 test:
 	$(CARGO) test $(SHIM_MANIFEST)
+	swift test --quiet --package-path notifier $(SWIFT_TEST_FLAGS)
 
 e2e:
 	tests/e2e.sh
