@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Rust toolchain from rust-toolchain.toml
+        working-directory: shim
+        run: rustup toolchain install
+      - name: Install OpenSSH and SoftHSM2
+        run: brew install openssh softhsm
+      - run: make lint test e2e
+
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: shim/Cargo.toml

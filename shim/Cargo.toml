@@ -1,0 +1,22 @@
+[package]
+name = "pkcs11-touch-notify"
+version = "0.1.0"
+edition = "2024"
+description = "PKCS#11 shim that shows a prompt while a signature waits for a security-key touch"
+publish = false
+
+[lib]
+# cdylib is what ssh-agent loads; rlib lets the integration tests call `install`.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cryptoki-sys = "0.5"
+# Same major version cryptoki-sys depends on, so only one copy is built.
+libloading = "0.8"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
