@@ -48,6 +48,22 @@ The notifier works this out itself (`notifier/Sources/TouchContext`), so the shi
 - **Unexpected requesters:** a client that isn't ssh, ssh-keygen, ssh-add or git turns the panel
   red with "Unexpected touch request". Look before you touch.
 
+A last line counts down to the key's timeout ("Times out in 12 s").
+
+## Not touching, and cancelling
+
+- **Don't touch:** the YubiKey gives up after 15 seconds (its firmware decides; measured 14.6 s).
+  The signature fails, the requester gets "agent refused operation" (git: "failed to sign the
+  data"), and the panel closes. Nothing else changes; the next request works as normal.
+- **Ctrl-C the requester:** the notifier notices the client exit, turns the panel grey with
+  "Request cancelled" and "Key stops blinking in N s", and fades it out after 2 seconds. The key
+  itself keeps waiting until its timeout, and until then ssh-agent holds other requests.
+- **Unplug the key:** cancels at once, but the agent then needs `ssh-add -e` and `ssh-add -s`
+  (and the PIN) again.
+
+There is no clean way to abort the wait itself: PKCS#11's `C_CancelFunction` is a legacy no-op,
+and killing ssh-pkcs11-helper drops the key from the agent.
+
 Each request is also logged as one line to the agent's stderr (for the LaunchAgent setup,
 `/tmp/ssh-agent-piv.log`), including the Claude Code session id when there is one. If the requester
 can't be worked out, the panel shows only the headline.
