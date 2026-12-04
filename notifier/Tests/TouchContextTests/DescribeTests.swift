@@ -62,13 +62,13 @@ func describeChain(_ chain: [Proc], buffer: String? = commitBuffer) -> TouchCont
 @Test func gitPushAndFetch() {
     let push = Proc(
         pid: 10, path: "/opt/homebrew/bin/ssh",
-        args: ["ssh", "-o", "SendEnv=GIT_PROTOCOL", "git@github.com", "git-receive-pack 'ben-nscale/homedir.git'"])
-    #expect(describeChain([push]).operation == "Push to github.com:ben-nscale/homedir")
+        args: ["ssh", "-o", "SendEnv=GIT_PROTOCOL", "git@github.com", "git-receive-pack 'octocat/dotfiles.git'"])
+    #expect(describeChain([push]).operation == "Push to github.com:octocat/dotfiles")
 
     let fetch = Proc(
         pid: 10, path: "/opt/homebrew/bin/ssh",
-        args: ["ssh", "-vT", "-p", "22", "git@github.com", "git-upload-pack", "'/ben-nscale/x.git'"])
-    #expect(describeChain([fetch]).operation == "Fetch from github.com:ben-nscale/x")
+        args: ["ssh", "-vT", "-p", "22", "git@github.com", "git-upload-pack", "'/octocat/x.git'"])
+    #expect(describeChain([fetch]).operation == "Fetch from github.com:octocat/x")
 }
 
 @Test func sshLoginAndRemoteCommand() {

@@ -48,13 +48,23 @@ if getppid() != parent || parent == 1 {
     exit(0)
 }
 
+// `--preview` shows a made-up request, for trying the panel out (`make demo`) and screenshots.
+let preview = CommandLine.arguments.contains("--preview")
+
 // Worked out now, while the client is still connected and git's signing buffer still exists.
-let request = currentRequest(helper: parent)
+let request = preview ? nil : currentRequest(helper: parent)
 var context = request?.context ?? TouchContext()
 if let request, request.otherClients > 0, let requester = context.requester {
     context.requester = "\(requester) (+\(request.otherClients) other)"
 }
-logRequest(request)
+if preview {
+    context = TouchContext(
+        operation: "Sign commit “fix: handle empty input” in my-project",
+        requester: "Claude Code (my-project) in Ghostty"
+    )
+} else {
+    logRequest(request)
+}
 
 var panels: [TouchPanel] = []
 var cancelled = false

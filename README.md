@@ -1,7 +1,16 @@
 # pkcs11-touch-notify
 
-Shows a "Touch your security key" panel on macOS while a PKCS#11 signature is waiting for you to
-touch the key, and hides it the moment you do.
+[![CI](https://github.com/ben-nscale/pkcs11-touch-notify/actions/workflows/ci.yml/badge.svg)](https://github.com/ben-nscale/pkcs11-touch-notify/actions/workflows/ci.yml)
+
+A panel on macOS that tells you when your security key is waiting for a touch, what the touch is
+for, and who asked. It closes the moment you touch the key.
+
+<img src="docs/panel.png" width="477" alt="The panel: &quot;Touch your security key&quot;, the commit being signed, who asked, and a countdown">
+
+
+A YubiKey with a "touch always" policy blinks quietly while `git commit`, `git push` or `ssh` waits
+for it. Miss the blink and the command seems to hang, then fails 15 seconds later. This project
+makes the wait visible, and shows enough about the request to notice one you didn't expect.
 
 It is a PKCS#11 module that sits between `ssh-agent` and the real module (for a YubiKey PIV key,
 `libykcs11`). It needs no admin rights and does not read the system log.
@@ -16,9 +25,8 @@ ssh-agent ── ssh-pkcs11-helper ── libpkcs11_touch_notify.dylib ── li
 
 - **`shim/`** (Rust): the module `ssh-agent` loads. Its `C_GetFunctionList` loads the real module,
   copies its function list and swaps in a wrapper for `C_Sign`, the only signing call OpenSSH
-  makes. Everything else
-  goes straight through. A wrapper starts the notifier, calls the real function (which blocks until
-  the key is touched), then kills the notifier.
+  makes. Everything else goes straight through. The wrapper starts the notifier, calls the real
+  `C_Sign` (which blocks until the key is touched), then kills the notifier.
 - **`notifier/`** (Swift): a small AppKit program that shows a floating, non-activating panel with
   a pulsing border in the bottom-right corner of every display. It waits 250 ms before showing
   anything, so signatures that need no touch don't flash a panel, and it exits by itself if its
@@ -29,12 +37,11 @@ and signs anyway.
 
 ## What the panel shows
 
-Under the headline, the panel says what is being signed and who asked, for example:
-
 ```
 Touch your security key
-Sign commit “fix: typo” in homedir
-Claude Code (homedir) in Ghostty
+Sign commit “fix: typo” in dotfiles
+Claude Code (dotfiles) in Ghostty
+Times out in 12 s
 ```
 
 The notifier works this out itself (`notifier/Sources/TouchContext`), so the shim stays minimal:
@@ -48,14 +55,16 @@ The notifier works this out itself (`notifier/Sources/TouchContext`), so the shi
   `ssh … git-receive-pack '<repo>'` or `git-upload-pack`; a plain `ssh` shows the host.
 - **Unexpected requesters:** a client that isn't ssh, ssh-keygen, ssh-add or git turns the panel
   red with "Unexpected touch request". Look before you touch.
+- **Countdown:** how long until the key gives up.
 
-A last line counts down to the key's timeout ("Times out in 12 s").
+Each request is also logged as one line to the agent's stderr, including the Claude Code session id
+when there is one. If the requester can't be worked out, the panel shows only the headline.
 
 ## Not touching, and cancelling
 
-- **Don't touch:** the YubiKey gives up after 15 seconds (its firmware decides; measured 14.6 s).
-  The signature fails, the requester gets "agent refused operation" (git: "failed to sign the
-  data"), and the panel closes. Nothing else changes; the next request works as normal.
+- **Don't touch:** a YubiKey gives up after 15 seconds (its firmware decides). The signature fails,
+  the requester gets "agent refused operation" (git: "failed to sign the data"), and the panel
+  closes. Nothing else changes; the next request works as normal.
 - **Ctrl-C the requester:** the notifier notices the client exit, turns the panel grey with
   "Request cancelled" and "Key stops blinking in N s", and fades it out after 2 seconds. The key
   itself keeps waiting until its timeout, and until then ssh-agent holds other requests.
@@ -65,29 +74,46 @@ A last line counts down to the key's timeout ("Times out in 12 s").
 There is no clean way to abort the wait itself: PKCS#11's `C_CancelFunction` is a legacy no-op,
 and killing ssh-pkcs11-helper drops the key from the agent.
 
-Each request is also logged as one line to the agent's stderr (for the LaunchAgent setup,
-`/tmp/ssh-agent-piv.log`), including the Claude Code session id when there is one. If the requester
-can't be worked out, the panel shows only the headline.
+## Requirements
+
+- macOS 14 or later.
+- Homebrew's `openssh`. Apple's `ssh-agent` only loads PKCS#11 modules from system locations.
+- A PKCS#11 module for your key, e.g. `libykcs11` from Homebrew's `yubico-piv-tool` for a YubiKey
+  PIV key, ideally with a "touch always" policy.
+- To build: Rust (rustup recommended) and Xcode or its Command Line Tools.
 
 ## Install
-
-Needs Rust (rustup recommended) and Xcode's command line tools.
 
 ```bash
 make install
 ```
 
 This installs `~/.local/lib/libpkcs11_touch_notify.dylib` and
-`~/.local/libexec/pkcs11-touch-notifier`. Override with `PREFIX=…`; wrap a different module with
-`MODULE=…`. Both paths are compiled into the shim, so changing them needs `make install` again.
+`~/.local/libexec/pkcs11-touch-notifier`. Override the prefix with `PREFIX=…`. The shim wraps
+`/opt/homebrew/lib/libykcs11.dylib` by default; wrap another module (or Intel Homebrew's
+`/usr/local/lib/libykcs11.dylib`) with `MODULE=…`. Both paths are compiled into the shim, so
+changing them needs `make install` again.
 
-Then point the agent at the shim instead of `libykcs11`:
+Then run an `ssh-agent` that is allowed to load the shim, and load your key through it. ssh-agent
+matches `-P` against the module's real path, so name the exact file:
 
-1. Add the shim to the agent's `-P` allowlist, naming the exact file, e.g.
-   `-P '/Users/you/.local/lib/libpkcs11_touch_notify.dylib'`, and restart the agent.
-2. Load the key through the shim: `ssh-add -s ~/.local/lib/libpkcs11_touch_notify.dylib`.
+```bash
+ssh-agent -a ~/.ssh/agent.sock -P "$HOME/.local/lib/libpkcs11_touch_notify.dylib"
+SSH_AUTH_SOCK=~/.ssh/agent.sock ssh-add -s ~/.local/lib/libpkcs11_touch_notify.dylib
+```
+
+To keep the agent running across logins, start it from a LaunchAgent with
+`/opt/homebrew/bin/ssh-agent -D -a <socket> -P <shim path>` and point `SSH_AUTH_SOCK` at the
+socket (with `launchctl setenv` for GUI apps). The agent's stderr is where the request log goes.
 
 Try the panel on its own with `make demo`.
+
+## Updating and uninstalling
+
+- After `git pull`, run `make install`. Notifier changes apply to the next touch. Shim changes apply
+  once the agent loads it again: `ssh-add -e` the shim, then `ssh-add -s` it (PIN again).
+- To uninstall: `ssh-add -e` the shim and `ssh-add -s` the real module instead, remove the shim from
+  the agent's `-P`, then `make uninstall`.
 
 ## Security notes
 
@@ -102,15 +128,21 @@ Try the panel on its own with `make demo`.
   directory. The only file it reads is git's signing buffer, and only one whose name starts with
   `.git_signing_buffer_tmp`.
 
+Please report security issues privately through
+[GitHub's security advisories](https://github.com/ben-nscale/pkcs11-touch-notify/security/advisories/new),
+not in a public issue.
+
 ## Development
 
 ```bash
 make lint   # rustfmt, clippy -D warnings, swift-format
 make test   # Rust tests against a fake PKCS#11 module; Swift tests for TouchContext
 make e2e    # real OpenSSH + SoftHSM2 through the shim (brew install openssh softhsm)
+make demo   # show the panel with a made-up request
 ```
 
-`cargo deny check` (run in CI) checks dependencies for advisories, licences and duplicates.
+CI runs all of these on macOS, plus `cargo deny check` for dependency advisories, licences and
+duplicates.
 
 ## Limitations
 
@@ -119,3 +151,10 @@ make e2e    # real OpenSSH + SoftHSM2 through the shim (brew install openssh sof
   it describes the first and adds "(+N other)".
 - The notifier inherits any other file descriptors ssh-pkcs11-helper left open without
   close-on-exec, for as long as it runs.
+
+## Licence
+
+Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your
+option. Unless you say otherwise, any contribution you submit is licensed the same way.
+
+YubiKey is a trademark of Yubico. This project is not affiliated with or endorsed by Yubico.

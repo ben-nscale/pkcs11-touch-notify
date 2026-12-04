@@ -3,6 +3,8 @@ name = "pkcs11-touch-notify"
 version = "0.1.0"
 edition = "2024"
 description = "PKCS#11 shim that shows a prompt while a signature waits for a security-key touch"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ben-nscale/pkcs11-touch-notify"
 publish = false
 
 [lib]

@@ -41,9 +41,9 @@ test:
 e2e:
 	tests/e2e.sh
 
-# Shows the prompt for three seconds.
+# Shows the panel with a made-up request for five seconds.
 demo: build
-	notifier/.build/release/$(NOTIFIER) & pid=$$!; sleep 3; kill $$pid
+	notifier/.build/release/$(NOTIFIER) --preview & pid=$$!; sleep 5; kill $$pid
 
 install: build
 	install -d $(LIBDIR) $(LIBEXECDIR)
