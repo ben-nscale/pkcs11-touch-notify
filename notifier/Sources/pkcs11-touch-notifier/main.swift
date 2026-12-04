@@ -52,15 +52,12 @@ Task {
     try? await Task.sleep(for: showDelay)
     // Every display, so it is in view whichever screen you are looking at.
     panels = NSScreen.screens.map { makePanel(on: $0, context: context) }
+    // Fades in. animator() rather than runAnimationGroup, whose closure older SDKs don't mark
+    // as safe to send between threads.
     for panel in panels {
         panel.alphaValue = 0
         panel.orderFrontRegardless()
-    }
-    await NSAnimationContext.runAnimationGroup { animation in
-        animation.duration = 0.15
-        for panel in panels {
-            panel.animator().alphaValue = 1
-        }
+        panel.animator().alphaValue = 1
     }
     let announcement = ([context.unexpected ? unexpectedHeadline : headline] + [context.operation].compactMap(\.self))
         .joined(separator: ". ")
