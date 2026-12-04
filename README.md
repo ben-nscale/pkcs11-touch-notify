@@ -56,6 +56,8 @@ The notifier works this out itself (`notifier/Sources/TouchContext`), so the shi
 - **Unexpected requesters:** a client that isn't ssh, ssh-keygen, ssh-add or git turns the panel
   red with "Unexpected touch request". Look before you touch.
 - **Countdown:** how long until the key gives up.
+- **Sound:** a soft "Tink" when the panel appears, or "Basso" for an unexpected requester, once
+  per request whatever the number of displays.
 
 Each request is also logged as one line to the agent's stderr, including the Claude Code session id
 when there is one. If the requester can't be worked out, the panel shows only the headline.
