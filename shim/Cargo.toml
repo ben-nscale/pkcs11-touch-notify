@@ -14,7 +14,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 cryptoki-sys = "0.5"
 # Same major version cryptoki-sys depends on, so only one copy is built.
-libloading = "0.8"
+libloading = "0.9"
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
