@@ -15,7 +15,8 @@ ssh-agent ── ssh-pkcs11-helper ── libpkcs11_touch_notify.dylib ── li
 ```
 
 - **`shim/`** (Rust): the module `ssh-agent` loads. Its `C_GetFunctionList` loads the real module,
-  copies its function list and swaps in wrappers for `C_Sign` and `C_SignFinal`. Everything else
+  copies its function list and swaps in a wrapper for `C_Sign`, the only signing call OpenSSH
+  makes. Everything else
   goes straight through. A wrapper starts the notifier, calls the real function (which blocks until
   the key is touched), then kills the notifier.
 - **`notifier/`** (Swift): a small AppKit program that shows a floating, non-activating panel with

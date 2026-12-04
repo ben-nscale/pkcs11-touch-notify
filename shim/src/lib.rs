@@ -1,10 +1,10 @@
 //! PKCS#11 shim that shows a "touch your security key" prompt while a signature is in progress.
 //!
 //! ssh-agent (through ssh-pkcs11-helper) loads this library in place of the real PKCS#11 module.
-//! `C_GetFunctionList` loads the real module, copies its function list and swaps in wrappers for
-//! `C_Sign` and `C_SignFinal`; every other call goes straight to the real module. Each wrapper
-//! starts the notifier, calls through, and kills the notifier when the call returns, which is when
-//! the key has been touched.
+//! `C_GetFunctionList` loads the real module, copies its function list and swaps in a wrapper for
+//! `C_Sign`; every other call goes straight to the real module. The wrapper starts the notifier,
+//! calls through, and kills the notifier when the call returns, which is when the key has been
+//! touched. Multi-part signing (`C_SignFinal`) is left alone: OpenSSH only uses `C_Sign`.
 
 #![allow(non_snake_case)]
 
@@ -52,9 +52,6 @@ pub fn install(real: &'static CK_FUNCTION_LIST, notifier: PathBuf) -> &'static C
             list.C_GetFunctionList = Some(C_GetFunctionList);
             if real.C_Sign.is_some() {
                 list.C_Sign = Some(sign);
-            }
-            if real.C_SignFinal.is_some() {
-                list.C_SignFinal = Some(sign_final);
             }
             Shim {
                 real,
@@ -133,22 +130,6 @@ unsafe extern "C" fn sign(
     let _prompt = shim.prompt(signature);
     // SAFETY: the arguments pass through unchanged, so the caller's guarantees carry over.
     unsafe { real(session, data, data_len, signature, signature_len) }
-}
-
-unsafe extern "C" fn sign_final(
-    session: CK_SESSION_HANDLE,
-    signature: *mut CK_BYTE,
-    signature_len: *mut CK_ULONG,
-) -> CK_RV {
-    let Some(shim) = SHIM.get() else {
-        return CKR_GENERAL_ERROR;
-    };
-    let Some(real) = shim.real.C_SignFinal else {
-        return CKR_FUNCTION_NOT_SUPPORTED;
-    };
-    let _prompt = shim.prompt(signature);
-    // SAFETY: the arguments pass through unchanged, so the caller's guarantees carry over.
-    unsafe { real(session, signature, signature_len) }
 }
 
 impl Shim {

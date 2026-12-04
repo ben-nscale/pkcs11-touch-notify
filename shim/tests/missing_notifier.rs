@@ -42,6 +42,4 @@ fn signing_works_without_a_notifier() {
     };
     assert_eq!(rv, CKR_OK);
     assert!(SIGNED.load(Ordering::SeqCst), "real C_Sign was not called");
-    // A module without C_SignFinal keeps it unset rather than getting a wrapper.
-    assert!(list.C_SignFinal.is_none());
 }

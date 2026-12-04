@@ -25,15 +25,6 @@ static STDIO_FILE: OnceLock<PathBuf> = OnceLock::new();
 static PROMPT_SEEN: AtomicBool = AtomicBool::new(false);
 
 /// Fake signing: a length query returns at once; a real one waits for the notifier to start.
-fn fake_signing(signature: *mut CK_BYTE, signature_len: *mut CK_ULONG) -> CK_RV {
-    if !signature.is_null() {
-        PROMPT_SEEN.store(wait_for_notifier(), Ordering::SeqCst);
-    }
-    // SAFETY: the test always passes a valid length pointer.
-    unsafe { *signature_len = SIGNATURE_LEN };
-    CKR_OK
-}
-
 unsafe extern "C" fn fake_sign(
     _session: CK_SESSION_HANDLE,
     _data: *mut CK_BYTE,
@@ -41,15 +32,12 @@ unsafe extern "C" fn fake_sign(
     signature: *mut CK_BYTE,
     signature_len: *mut CK_ULONG,
 ) -> CK_RV {
-    fake_signing(signature, signature_len)
-}
-
-unsafe extern "C" fn fake_sign_final(
-    _session: CK_SESSION_HANDLE,
-    signature: *mut CK_BYTE,
-    signature_len: *mut CK_ULONG,
-) -> CK_RV {
-    fake_signing(signature, signature_len)
+    if !signature.is_null() {
+        PROMPT_SEEN.store(wait_for_notifier(), Ordering::SeqCst);
+    }
+    // SAFETY: the test always passes a valid length pointer.
+    unsafe { *signature_len = SIGNATURE_LEN };
+    CKR_OK
 }
 
 fn wait_for_notifier() -> bool {
@@ -107,7 +95,6 @@ fn setup() -> &'static CK_FUNCTION_LIST {
 
     let fake = Box::leak(Box::new(CK_FUNCTION_LIST {
         C_Sign: Some(fake_sign),
-        C_SignFinal: Some(fake_sign_final),
         ..Default::default()
     }));
     pkcs11_touch_notify::install(fake, notifier)
@@ -151,13 +138,6 @@ fn signing_shows_the_prompt_only_while_waiting() {
             &raw mut len,
         )
     };
-    assert_eq!(rv, CKR_OK);
-    assert_prompted();
-
-    // C_SignFinal with a buffer: prompts.
-    reset();
-    // SAFETY: valid buffer and length pointer for the fake module.
-    let rv = unsafe { list.C_SignFinal.unwrap()(1, signature.as_mut_ptr(), &raw mut len) };
     assert_eq!(rv, CKR_OK);
     assert_prompted();
 
