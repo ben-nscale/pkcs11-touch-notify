@@ -10,6 +10,11 @@ let headline = "Touch your security key"
 let unexpectedHeadline = "Unexpected touch request"
 let cancelledHeadline = "Request cancelled"
 
+// Played when the panel appears, from /System/Library/Sounds. A light tap normally, something
+// that sounds wrong when the requester is unexpected.
+let sound = "Tink"
+let unexpectedSound = "Basso"
+
 // Don't show anything for signatures that finish without a touch (for example a cached touch
 // policy): the shim kills us before the panel appears.
 let showDelay = Duration.milliseconds(250)
@@ -88,6 +93,8 @@ Task {
     for panel in panels {
         panel.show()
     }
+    // Once, not per display. A system sound, so it follows the user's output device and volume.
+    NSSound(named: context.unexpected ? unexpectedSound : sound)?.play()
     let announcement = ([context.unexpected ? unexpectedHeadline : headline] + [context.operation].compactMap(\.self))
         .joined(separator: ". ")
     NSAccessibility.post(
